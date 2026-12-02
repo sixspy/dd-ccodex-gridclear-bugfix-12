@@ -177,6 +177,7 @@ CREATE TABLE IF NOT EXISTS imbalance_assessments(
   assessment_kind TEXT NOT NULL,
   created_at TEXT NOT NULL,
   created_by TEXT NOT NULL,
+  lock_generation INTEGER,
   FOREIGN KEY(period_id) REFERENCES delivery_periods(id)
 );
 
@@ -204,9 +205,30 @@ CREATE TABLE IF NOT EXISTS row_locks(
   lock_key TEXT PRIMARY KEY,
   holder TEXT NOT NULL,
   acquired_at TEXT NOT NULL,
-  ttl_seconds INTEGER NOT NULL DEFAULT 300
-);
-"""
+  ttl_seconds INTEGER NOT NULL DEFAULT 300,
+  generation INTEGER NOT NULL DEFAULT 1,
+  expires_at_epoch REAL,
+  scope_period_id INTEGER,
+  holder_session TEXT,
+  released_at TEXT
+);"""
+
+# 老库补列：CREATE TABLE IF NOT EXISTS 不会给既有表加列，逐列探测后再 ALTER。
+_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
+    ("row_locks", "generation", "INTEGER NOT NULL DEFAULT 1"),
+    ("row_locks", "expires_at_epoch", "REAL"),
+    ("row_locks", "scope_period_id", "INTEGER"),
+    ("row_locks", "holder_session", "TEXT"),
+    ("row_locks", "released_at", "TEXT"),
+    ("imbalance_assessments", "lock_generation", "INTEGER"),
+)
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    for table, column, decl in _MIGRATIONS:
+        cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
 
 def write_audit(
@@ -388,6 +410,7 @@ def seed_gate_rows(conn: sqlite3.Connection) -> None:
 def init_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
+        _migrate(conn)
         seed_users(conn)
         seed_market(conn)
         seed_participants_and_units(conn)

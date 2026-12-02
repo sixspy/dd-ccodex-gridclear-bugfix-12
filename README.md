@@ -16,6 +16,25 @@
 | 阻塞锁→偏差考核 | 缺阻塞锁整笔拒写考核 | 影子考核草案 |
 | 闸门→出清演算 | 未关闸禁跑正式出清 | 试算出清不落正式封存链 |
 
+## 超时世代互斥（BUGFIX-12）
+
+键「超时世代互斥」是逐交割时段的争用锁。落库采**甲写法**：
+
+- 持锁世代号与正式考核写入同事务（`BEGIN IMMEDIATE`），世代失配整笔回滚，正式考核无新行；
+- 锁超时后世代号立即失效，旧会话/旧持有人的写权当场作废，超时窗口不可复用；
+- 阻塞锁页显示的是锁的**真实状态**（有效 / 已超时·作废），不会把超时旧主人展示为有效；
+- 乙写法的影子争用匣不作为第二写口：草案可存在，但永不落成正式考核行。
+
+| 路由 | 说明 |
+| --- | --- |
+| `POST /api/locks/acquire` | 抢锁或接管超时锁，返回新 `generation` |
+| `POST /api/locks/renew` | 仅有效世代可续持 |
+| `POST /api/locks/release` | 旧会话/超时旧主人释放被拒 |
+| `GET /api/locks/mutex` | 按交割时段读取互斥状态 |
+| `POST /api/imbalance/assess_formal` | 正式写口，须携带 `lock_key` 与 `lock_generation` |
+
+回归测试：`tests/gc_b12_lock_ttl.py`、`tests/gc_b12_mirage_ttl.py`、`tests/gc_b12_race_ttl.py`，以及并发对打脚本 `tests/race_gc_b12_ttl.py`（12 轮 × 10 路，超过 110 次并发争用）。
+
 ## 账号
 
 | 用户名 | 密码 | 角色 |

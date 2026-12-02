@@ -48,8 +48,18 @@ export function createApi(tokenRef) {
     congestion: () => request("/api/congestion/status"),
     lockCongestion: (pid, remark) =>
       request(`/api/congestion/${pid}/lock`, { method: "POST", body: { remark } }),
+    locks: () => request("/api/locks"),
+    mutexLocks: (periodId) =>
+      request("/api/locks/mutex" + (periodId ? `?period_id=${periodId}` : "")),
+    acquireLock: (payload) => request("/api/locks/acquire", { method: "POST", body: payload }),
+    renewLock: (payload) => request("/api/locks/renew", { method: "POST", body: payload }),
+    releaseLock: (payload) => request("/api/locks/release", { method: "POST", body: payload }),
+    assessFormal: (payload) =>
+      request("/api/imbalance/assess_formal", { method: "POST", body: payload }),
     imbalance: () => request("/api/imbalance/list"),
-    audits: () => request("/api/audit/logs"),
+    audits: (params = "") => request("/api/audit/logs" + params),
+    auditSummary: (tradeDate) =>
+      request("/api/audit/clearing_summary" + (tradeDate ? `?trade_date=${tradeDate}` : "")),
     runs: () => request("/api/clearings/runs"),
   };
 }

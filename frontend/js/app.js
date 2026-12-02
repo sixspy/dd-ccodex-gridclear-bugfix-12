@@ -70,6 +70,7 @@ createApp({
     const token = ref(localStorage.getItem("gridclear_token") || "");
     const user = ref(localStorage.getItem("gridclear_user") || "");
     const role = ref(localStorage.getItem("gridclear_role") || "");
+    const mySession = ref(localStorage.getItem("gridclear_session") || "");
     const username = ref("dispatcher");
     const password = ref("grid123");
     const err = ref("");
@@ -108,10 +109,31 @@ createApp({
       price_yuan_mwh: 330,
       quantity_mwh: 40,
     });
-    const imbForm = ref({ period_id: 0, assessed_mwh: 5, penalty_yuan: 1200 });
+    const imbForm = ref({
+      period_id: 0,
+      assessed_mwh: 5,
+      penalty_yuan: 1200,
+      lock_key: "超时世代互斥",
+      lock_generation: null,
+    });
+    const mutexLocks = ref([]);
+    const auditAction = ref("");
+    const auditSummaryRows = ref([]);
 
     const canDispatch = computed(() => role.value === "dispatcher");
     const canTrade = computed(() => role.value === "trader" || role.value === "dispatcher");
+
+    function mutexLabel(state, generation) {
+      const gen = generation ? `G${generation}` : "—";
+      if (state === "held") return `有效 ${gen}`;
+      if (state === "expired") return `已超时·作废 ${gen}`;
+      if (state === "released") return `已释放 ${gen}`;
+      return "未启用";
+    }
+
+    function mutexRowFor(periodId) {
+      return mutexLocks.value.find((m) => m.scope_period_id === periodId) || null;
+    }
 
     const boardKpis = computed(() => {
       if (!board.value) return [];
@@ -123,6 +145,10 @@ createApp({
         { label: "快照状态", value: snap ? snap.snapshot_status : "无" },
         { label: "正式结算", value: board.value.formal_settlement_mwh + " MWh" },
         { label: "阻塞锁", value: board.value.congestion_locked ? "已锁定" : "未锁定" },
+        {
+          label: "世代互斥",
+          value: mutexLabel(board.value.mutex_state, board.value.mutex_generation),
+        },
       ];
     });
 
@@ -188,9 +214,11 @@ createApp({
         token.value = data.token;
         user.value = data.username;
         role.value = data.role;
+        mySession.value = data.session_id || "";
         localStorage.setItem("gridclear_token", token.value);
         localStorage.setItem("gridclear_user", user.value);
         localStorage.setItem("gridclear_role", role.value);
+        localStorage.setItem("gridclear_session", mySession.value);
         await refreshAll();
       } catch (e) {
         err.value = e.message;
@@ -201,9 +229,11 @@ createApp({
       token.value = "";
       user.value = "";
       role.value = "";
+      mySession.value = "";
       localStorage.removeItem("gridclear_token");
       localStorage.removeItem("gridclear_user");
       localStorage.removeItem("gridclear_role");
+      localStorage.removeItem("gridclear_session");
     }
 
     async function refreshAll() {
@@ -224,6 +254,7 @@ createApp({
         loadParticipants(),
         loadAudits(),
         loadRuns(),
+        loadMutexLocks(),
       ]);
     }
 
@@ -257,7 +288,26 @@ createApp({
       participantRows.value = (await api.participants()).items;
     }
     async function loadAudits() {
-      auditRows.value = (await api.audits()).items;
+      const q = auditAction.value ? `?action=${encodeURIComponent(auditAction.value)}` : "";
+      auditRows.value = (await api.audits(q)).items;
+      auditSummaryRows.value = (await api.auditSummary()).items;
+    }
+    async function loadMutexLocks() {
+      if (!selectedPeriod.value) return;
+      const data = await api.mutexLocks(selectedPeriod.value);
+      mutexLocks.value = data.items;
+      const mine = mutexRowFor(selectedPeriod.value);
+      const isMine =
+        mine &&
+        mine.effective &&
+        (mine.holder === user.value && mine.holder_session === mySession.value);
+      if (isMine) {
+        imbForm.value.lock_key = mine.lock_key;
+        imbForm.value.lock_generation = mine.generation;
+      } else {
+        // 别人持锁或锁已超时：清掉表单里的旧世代号，避免把作废世代带去写口。
+        imbForm.value.lock_generation = null;
+      }
     }
 
     async function doCloseGate() {
@@ -346,9 +396,53 @@ createApp({
     }
     async function assessFormal() {
       try {
-        await api.post("/api/imbalance/assess_formal", imbForm.value);
-        flashOk("正式考核已入账");
+        const payload = { ...imbForm.value };
+        if (payload.lock_generation === null || payload.lock_generation === undefined) {
+          delete payload.lock_generation;
+        }
+        await api.assessFormal(payload);
+        flashOk("正式考核已入账（世代对齐）");
         await loadImbalance();
+        await loadMutexLocks();
+        await loadPeriodBoard();
+      } catch (e) {
+        flashErr(e);
+        await loadMutexLocks().catch(() => {});
+      }
+    }
+    async function acquireMutex(pid, ttl) {
+      try {
+        const data = await api.acquireLock({
+          lock_key: "超时世代互斥",
+          period_id: pid,
+          ttl_seconds: ttl || 300,
+        });
+        flashOk(`已取得世代互斥 G${data.generation}`);
+        await loadMutexLocks();
+        await loadCongestion();
+        await loadPeriodBoard();
+      } catch (e) {
+        flashErr(e);
+        await loadMutexLocks().catch(() => {});
+      }
+    }
+    async function renewMutex(pid, ttl) {
+      try {
+        await api.renewLock({ lock_key: "超时世代互斥", ttl_seconds: ttl || 300 });
+        flashOk("世代租约已续持");
+        await loadMutexLocks();
+      } catch (e) {
+        flashErr(e);
+        await loadMutexLocks().catch(() => {});
+      }
+    }
+    async function releaseMutex() {
+      try {
+        await api.releaseLock({ lock_key: "超时世代互斥" });
+        flashOk("世代互斥已释放");
+        imbForm.value.lock_generation = null;
+        await loadMutexLocks();
+        await loadCongestion();
       } catch (e) {
         flashErr(e);
       }
@@ -402,6 +496,11 @@ createApp({
       congestionRows,
       imbalanceRows,
       imbForm,
+      mutexLocks,
+      mutexLabel,
+      mutexRowFor,
+      auditAction,
+      auditSummaryRows,
       marketDays,
       units,
       participantRows,
@@ -423,6 +522,11 @@ createApp({
       barWidth,
       lockRow,
       assessFormal,
+      acquireMutex,
+      renewMutex,
+      releaseMutex,
+      loadAudits,
+      loadMutexLocks,
       tryScada,
       tryCim,
     };

@@ -12,13 +12,16 @@ export const settlementLedgerView = `
     <span>累计电量 {{ totalEnergy }} MWh</span>
   </div>
   <table class="data-table stripe">
-    <thead><tr><th>时段</th><th>机组</th><th>电量</th><th>电价</th><th>金额</th><th>性质</th></tr></thead>
+    <thead><tr><th>时段</th><th>机组</th><th>电量</th><th>电价</th><th>金额</th><th>性质</th><th>快照</th></tr></thead>
     <tbody>
       <tr v-for="row in filteredLedger" :key="row.id" :class="row.entry_kind">
         <td>{{ row.period_code }}</td><td>{{ row.unit_code }}</td>
         <td class="num">{{ row.energy_mwh }}</td><td class="num">{{ row.price_yuan_mwh }}</td>
-        <td class="num">{{ row.amount_yuan }}</td><td><span class="pill">{{ row.entry_kind }}</span></td>
+        <td class="num">{{ row.amount_yuan }}</td>
+        <td><span class="pill" :class="row.entry_kind">{{ row.entry_kind }}</span></td>
+        <td class="num">{{ row.snapshot_id || '—' }}</td>
       </tr>
     </tbody>
   </table>
+  <p class="hint">结算升正只处理结算草案，不得绕过阻塞锁与超时世代互斥把偏差影子草案抬成正式考核。</p>
 </section>`;

@@ -524,6 +524,140 @@ select {
   font-size: 0.85rem;
 }
 
+/* 超时世代互斥 */
+.mutex-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+
+.mutex-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-deep);
+  font-size: 0.85rem;
+}
+
+.mutex-chip em {
+  color: var(--text-muted);
+  font-style: normal;
+  font-size: 0.78rem;
+}
+
+.mutex-chip.held {
+  border-color: var(--accent-dim);
+  color: var(--accent);
+}
+
+.mutex-chip.expired {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.mutex-chip.released,
+.mutex-chip.absent {
+  color: var(--text-muted);
+}
+
+.pill.mutex.held {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.pill.mutex.expired {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.pill.mutex.released,
+.pill.mutex.absent {
+  color: var(--text-muted);
+}
+
+.mutex-note {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--danger);
+  font-size: 0.75rem;
+}
+
+.mutex-banner {
+  margin: 0 0 1rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.mutex-banner.held {
+  border-color: var(--accent-dim);
+  color: var(--accent);
+}
+
+.mutex-banner.expired {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.gen-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.audit-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.audit-count {
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-deep);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.audit-count strong {
+  color: var(--accent);
+  margin-left: 0.25rem;
+}
+
+.audit-feed li .audit-action {
+  display: inline-block;
+  min-width: 6.5rem;
+}
+
+.audit-feed li .audit-detail {
+  display: block;
+  margin: 0.2rem 0 0 0.1rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  word-break: break-all;
+}
+
+.audit-feed li span.audit-action {
+  color: var(--text);
+}
+
 .inline-form {
   display: flex;
   flex-wrap: wrap;

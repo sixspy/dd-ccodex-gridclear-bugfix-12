@@ -1,4 +1,4 @@
-"""阻塞管理锁定：锁定后方许正式偏差考核入账。"""
+"""阻塞管理锁定：锁定后方许正式偏差考核入账；同页展示世代互斥真伪。"""
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from auth import AuthHeader, require_dispatcher
 from db import connect, congestion_is_locked, now_iso, write_audit, write_history
+from lock_core import MUTEX_LOCK_KEY, describe_lock
 
 router = APIRouter(tags=["congestion"])
 
@@ -28,7 +29,29 @@ def congestion_status(authorization: AuthHeader):
                JOIN market_days md ON md.id=dp.market_day_id
                ORDER BY md.trade_date, dp.hour_start"""
         ).fetchall()
-    return {"items": [dict(r) for r in rows]}
+        mutex_rows = conn.execute(
+            "SELECT * FROM row_locks WHERE lock_key=?", (MUTEX_LOCK_KEY,)
+        ).fetchall()
+    by_period = {
+        r["scope_period_id"]: describe_lock(r)
+        for r in mutex_rows
+        if r["scope_period_id"] is not None
+    }
+    items = []
+    for r in rows:
+        item = dict(r)
+        mutex = by_period.get(r["period_id"])
+        item["mutex_effective"] = bool(mutex and mutex["effective"])
+        item["mutex_state"] = mutex["state"] if mutex else "absent"
+        item["mutex_holder"] = mutex["holder"] if mutex else None
+        item["mutex_generation"] = mutex["generation"] if mutex else 0
+        item["mutex_remaining_seconds"] = mutex["remaining_seconds"] if mutex else 0
+        # 旧主人仍在行上但已超时：绝不能显示为有效。
+        item["mutex_stale_holder"] = bool(
+            mutex and mutex["state"] == "expired" and mutex["holder"]
+        )
+        items.append(item)
+    return {"items": items}
 
 
 @router.post("/api/congestion/{period_id}/lock")

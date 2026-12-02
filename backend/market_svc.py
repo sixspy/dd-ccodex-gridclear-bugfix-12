@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from auth import AuthHeader, require_trader_or_dispatcher, require_user
 from db import connect, now_iso, write_audit
+from lock_core import MUTEX_LOCK_KEY, describe_lock
 
 router = APIRouter(tags=["market"])
 
@@ -141,18 +142,26 @@ def period_dashboard(period_id: int, authorization: AuthHeader):
         lock = conn.execute(
             "SELECT locked FROM congestion_locks WHERE period_id=?", (period_id,)
         ).fetchone()
-        # BUGFIX-12 埋雷：看板按机组串时段累计
+        mutex = conn.execute(
+            "SELECT * FROM row_locks WHERE lock_key=? AND scope_period_id=?",
+            (MUTEX_LOCK_KEY, period_id),
+        ).fetchone()
+        # BUGFIX-12：看板只统计本交割时段的正式结算，禁止按机组串时段累计。
         formal_sum = conn.execute(
             """SELECT COALESCE(SUM(energy_mwh),0) s FROM settlement_entries
-               WHERE entry_kind='formal' AND unit_code IN (
-                 SELECT DISTINCT unit_code FROM settlement_entries WHERE period_id=?
-               )""",
+               WHERE entry_kind='formal' AND period_id=?""",
             (period_id,),
         ).fetchone()["s"]
+    mutex_view = describe_lock(mutex)
     return {
         "period": dict(per),
         "gate_state": gate["state"] if gate else "open",
         "congestion_locked": bool(lock and lock["locked"]),
+        "mutex_state": mutex_view["state"],
+        "mutex_effective": mutex_view["effective"],
+        "mutex_holder": mutex_view["holder"],
+        "mutex_generation": mutex_view["generation"],
+        "mutex_remaining_seconds": mutex_view["remaining_seconds"],
         "latest_snapshot": dict(snap) if snap else None,
         "formal_settlement_mwh": formal_sum,
     }

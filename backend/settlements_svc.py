@@ -133,18 +133,12 @@ def post_formal(body: FormalPostIn, authorization: AuthHeader):
         for sl in slices:
             energy = float(sl["cleared_mwh"])
             price = float(sealed["marginal_price"])
-            # BUGFIX-12 埋雷：结算索引未隔离时段，串到同机组其它 period
-            peer = conn.execute(
-                "SELECT id FROM delivery_periods WHERE id<>? ORDER BY id LIMIT 1",
-                (body.period_id,),
-            ).fetchone()
-            target_period = peer["id"] if peer else body.period_id
             conn.execute(
                 """INSERT INTO settlement_entries(period_id,unit_code,energy_mwh,price_yuan_mwh,
                    amount_yuan,entry_kind,snapshot_id,created_at,created_by)
                    VALUES (?,?,?,?,?,?,?,?,?)""",
                 (
-                    target_period,
+                    body.period_id,
                     sl["unit_code"],
                     energy,
                     price,
